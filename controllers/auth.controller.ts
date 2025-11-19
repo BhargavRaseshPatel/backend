@@ -37,6 +37,7 @@ export const registerUser = async (req: Request, res: Response): Promise<void> =
 }
 
 export const loginUser = async (req: Request, res: Response): Promise<void> => {
+    console.log("Login user")
     const { email, password } = req.body
 
     try {
