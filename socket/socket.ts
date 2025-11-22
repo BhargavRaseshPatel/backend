@@ -3,6 +3,8 @@ import dotenv from 'dotenv'
 import jwt from 'jsonwebtoken'
 import { registerUser } from '../controllers/auth.controller';
 import { registerUserEvents } from './userEvents';
+import { registerChatEvent } from './chatEvent';
+import Conversation from '../modals/Conversation';
 
 dotenv.config()
 
@@ -41,6 +43,21 @@ export function initializeSocket(server: any): SocketIOServer {
 
         // register events
         registerUserEvents(io, socket)
+        registerChatEvent(io, socket)
+
+        // join all the conversations the user is part of
+
+        try {
+            const conversation = await Conversation.find({
+                participants : userId
+            }).select("_id");
+
+            conversation.forEach(conversation => {
+                socket.join(conversation._id.toString())
+            })
+        } catch (error) {
+            console.log("Error joining conversations : ",error)
+        }
 
         socket.on('disconnect', () => {
             console.log("user disconnected : ")

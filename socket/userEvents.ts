@@ -34,11 +34,50 @@ export function registerUserEvents(io: SocketIOServer, socket: Socket) {
                 data: { token: newToken },
                 msg: "Profile updated successfully"
             });
-            
+
         } catch (error) {
             console.log("Error updating profile, ", error);
             socket.emit("update profile ", {
                 success: false, msg: "Error updating profile"
+            })
+        }
+    });
+
+    socket.on("getContacts", async () => {
+        try {
+            const currentUserId = socket.data.userId;
+            console.log("Current User", currentUserId)
+
+            if (!currentUserId) {
+                socket.emit("getContacts", {
+                    success: false,
+                    msg: "Unauthorized"
+                });
+                return;
+            }
+
+            const user = await User.find(
+                { id: { $ne: currentUserId } },
+                { password: 0 } // exlude password field
+            ).lean() // will fetch js object
+
+            const contacts = user.map((user) => ({
+                id : user._id.toString(),
+                name : user.name,
+                email  : user.email,
+                avatar : user.avatar || ""
+            }))
+
+            socket.emit("getContacts" , {
+                success : true,
+                data : contacts
+            })
+
+        } catch (error) {
+            console.log("getContact error", error);
+            socket.emit("getContacts", {
+                success: false,
+                msg: "Failed to fetch contacts"
             })
         }
     })
