@@ -1,7 +1,8 @@
 import { Server as SocketIOServer, Socket } from 'socket.io'
 import Conversation from '../modals/Conversation';
+import Message from '../modals/Message';
 
-export function registerChatEvent(io: SocketIOServer, socket: Socket) {
+export async function registerChatEvent(io: SocketIOServer, socket: Socket) {
     socket.on("getConversations", async () => {
         console.log("getConversations event")
 
@@ -20,17 +21,17 @@ export function registerChatEvent(io: SocketIOServer, socket: Socket) {
             const conversations = await Conversation.find({
                 participants: userId
             }).sort({ updatedAt: -1 })
-            .populate({
-                path : "lastMessage",
-                select : "content senderId attachement createdAt"
-            }).populate({
-                path : "participants",
-                select : "name avatar emil"
-            }).lean();
+                .populate({
+                    path: "lastMessage",
+                    select: "content senderId attachement createdAt"
+                }).populate({
+                    path: "participants",
+                    select: "name avatar emil"
+                }).lean();
 
             socket.emit("getConversations", {
-                success : true,
-                data : conversations 
+                success: true,
+                data: conversations
             })
         } catch (error: any) {
             console.log("newConversation error : ", error);
@@ -82,7 +83,6 @@ export function registerChatEvent(io: SocketIOServer, socket: Socket) {
             });
 
             // send conversation data back (populated)
-
             const populatedConversation = await Conversation.findById(conversation._id).populate({
                 path: "participants",
                 select: "name avatar email"
@@ -105,6 +105,77 @@ export function registerChatEvent(io: SocketIOServer, socket: Socket) {
                 success: false,
                 msg: "Failed to create conversation"
             })
+        }
+    })
+
+    socket.on("newMessage", async (data) => {
+        console.log("newMessage event : ", data)
+
+        try {
+            const message = await Message.create({
+                conversationId: data.conversationId,
+                senderId: data.sender.id,
+                content: data.content,
+            });
+
+            io.to(data.conversationId).emit("newMessage", {
+                success: true,
+                data: {
+                    id: message._id,
+                    content: data.content,
+                    sender: {
+                        id: data.sender.id,
+                        name: data.sender.name,
+                        avatar: data.sender.avatar
+                    },
+                    attachement: data.attachement,
+                    createdAt: new Date().toISOString(),
+                    conversationId: data.conversationId
+                }
+            });
+
+            // update conversation's last message
+            await Conversation.findByIdAndUpdate(data.conversationId, {
+                lastMessage: message._id
+            })
+        } catch (error) {
+            console.log("newMessage error : ", error);
+            socket.emit("newMessage", {
+                success: false,
+                msg: "Failed to send message"
+            });
+        }
+    })
+
+    socket.on("getMessages", async (data) => {
+        console.log("getMessage event : ", data)
+
+        try {
+            const message = await Message.find({
+                conversationId: data.conversationId,
+            }).sort({ createdAt: -1 })
+                .populate<{ senderId: { _id: string, name: string, avatar: string } }>({
+                    path: "senderId",
+                    select: "name avatar"
+                }).lean();
+
+            const messageWithSender = message.map(message => ({
+                ...message,
+                id: message._id,
+                sender: {
+                    id: message.senderId._id,
+                    name: message.senderId.name,
+                    avatar: message.senderId.avatar,
+                }
+            }))
+
+            socket.emit("getMessages", { success: true , data : messageWithSender})
+        } catch (error) {
+            console.log("getMessage error : ", error);
+            socket.emit("getMessage", {
+                success: false,
+                msg: "Failed to get messages"
+            });
         }
     })
 }

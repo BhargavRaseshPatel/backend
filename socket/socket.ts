@@ -16,7 +16,6 @@ export function initializeSocket(server: any): SocketIOServer {
     });
 
     // authentication
-
     io.use((socket: Socket, next) => {
         const token = socket.handshake.auth.token;
 
@@ -50,7 +49,7 @@ export function initializeSocket(server: any): SocketIOServer {
         try {
             const conversation = await Conversation.find({
                 participants : userId
-            }).select("_id");
+            }).select("_id");  
 
             conversation.forEach(conversation => {
                 socket.join(conversation._id.toString())
